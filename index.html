@@ -86,6 +86,10 @@
     border-top-color:#fff;border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px}
   @keyframes sp{to{transform:rotate(360deg)}}
   @media (max-width:360px){ .key{font-size:18px;padding:13px 0} .card{padding:22px 16px 16px} }
+  /* 세션 키가 있으면 복호화가 끝날 때까지 잠금 카드를 감춰 깜빡임을 없앤다 */
+  body.checking .card{opacity:0;visibility:hidden}
+  body.checking::after{content:"";position:fixed;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;
+    border:2px solid rgba(148,163,184,.35);border-top-color:#38bdf8;border-radius:50%;animation:sp .7s linear infinite}
 </style>
 </head>
 <body>
@@ -120,7 +124,7 @@
   </div>
 
   <div class="foot">
-    암호화된 스냅샷 · <b>2026-12-08 06:01:37 KST</b><br>
+    암호화된 스냅샷 · <b>2026-12-08 11:02:34 KST</b><br>
     PBKDF2-SHA256 600,000회 + AES-GCM 256 · 비밀번호를 모르면 열람할 수 없습니다
   </div>
 </div>
@@ -195,6 +199,7 @@
   }
 
   function show(html){
+    document.body.classList.remove("checking");
     card.style.display = "none";
     stage.className = "on";
     stage.setAttribute("aria-hidden","false");
@@ -204,6 +209,7 @@
   }
 
   function lock(){
+    document.body.classList.remove("checking");
     try { sessionStorage.removeItem(SS_KEY); } catch(e){}
     pin = ""; paint(); setMsg("잠금 해제 후 본문이 복호화됩니다", true);
     frame.removeAttribute("srcdoc");
@@ -217,10 +223,11 @@
     var raw = null;
     try { raw = sessionStorage.getItem(SS_KEY); } catch(e){ return false; }
     if (!raw) return false;
-    lockBtn.blur();
+    document.body.classList.add("checking");
     loadPayload().then(function(){
       return crypto.subtle.importKey("raw", unb64(raw), {name:"AES-GCM"}, false, ["decrypt"]);
     }).then(decryptWith).then(show).catch(function(){
+      document.body.classList.remove("checking");
       try { sessionStorage.removeItem(SS_KEY); } catch(e){}
     });
     return true;
