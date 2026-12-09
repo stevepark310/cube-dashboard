@@ -25,7 +25,19 @@ function render(){
  if(tab===2){heading('직원별 업무 보고');stamp(data.report_at);for(const a of data.agents)card([a.person,a.duty].filter(Boolean).join(' · '),a.summary||'등록된 요약 없음',[a.last_run,a.status].filter(Boolean).join(' · '))}
 }
 function lock(){++activeRequest;token='';data=null;$('view').replaceChildren();$('live').hidden=true;$('logout').hidden=true;$('lock').hidden=false;$('pin').value='';$('message').textContent=''}
-async function endpoint(){const r=await fetch('./endpoint.json',{cache:'no-store'});if(!r.ok)throw Error('연결 주소를 읽을 수 없습니다.');const u=new URL((await r.json()).endpoint);if(u.protocol!=='https:'||u.pathname!=='/'||u.username||u.password)throw Error('연결 주소를 확인해 주세요.');return u.origin}
+async function endpoint(){
+ const r=await fetch('./endpoint.json',{cache:'no-store',signal:AbortSignal.timeout(10000)});
+ if(r.status===404)throw Error('자동매매 PC의 휴대폰 연결 주소가 아직 등록되지 않았습니다.');
+ if(!r.ok)throw Error('휴대폰 연결 설정을 불러오지 못했습니다.');
+ const u=new URL((await r.json()).endpoint);
+ if(u.protocol!=='https:'||u.pathname!=='/'||u.username||u.password)throw Error('휴대폰 연결 주소 설정을 확인해 주세요.');
+ return u.origin
+}
+async function checkSetup(){
+ const form=$('form');form.hidden=true;$('message').textContent='휴대폰 연결 설정 확인 중…';
+ try{base=await endpoint();form.hidden=false;$('message').textContent=''}
+ catch(err){$('message').textContent=err.message+' ';const retry=el('button','다시 확인');retry.onclick=checkSetup;$('message').append(retry)}
+}
 async function refresh(){
  if(!token)return;const seq=++activeRequest;
  try{const r=await fetch(base+'/api/v1/status',{cache:'no-store',headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(12000)});
@@ -37,5 +49,5 @@ $('form').onsubmit=async e=>{e.preventDefault();$('message').textContent='연결
  try{base=await endpoint();const r=await fetch(base+'/api/v1/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:$('pin').value}),signal:AbortSignal.timeout(12000)});
  if(!r.ok)throw Error(r.status===401?'비밀번호가 일치하지 않습니다.':r.status===429?'입력 횟수를 초과했습니다. 15분 후 다시 시도해 주세요.':'PC에 연결할 수 없습니다.');
  token=(await r.json()).token;$('pin').value='';$('lock').hidden=true;$('live').hidden=false;$('logout').hidden=false;await refresh()}catch(err){$('message').textContent=err.message==='Failed to fetch'?'PC에 연결할 수 없습니다.':err.message}finally{button.disabled=false}};
-$('logout').onclick=lock;setInterval(()=>{if(!document.hidden)refresh()},30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
+$('logout').onclick=lock;checkSetup();setInterval(()=>{if(!document.hidden)refresh()},30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 </script></body></html>
