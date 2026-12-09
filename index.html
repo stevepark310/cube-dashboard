@@ -10,7 +10,7 @@
 <p id="message" role="status" aria-live="polite"></p><section id="live" hidden><nav aria-label="화면 선택"></nav><div id="view"></div></section>
 </main><script>
 'use strict';
-const $=id=>document.getElementById(id), tabs=['실계좌','위원회','직원 보고'];
+const $=id=>document.getElementById(id), tabs=['실계좌','위원회','직원 보고','PC 제어'];
 let base='', token='', data=null, tab=0, activeRequest=0;
 function el(tag,text,cls){const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n}
 function usd(n){return n==null?'—':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n)}
@@ -23,7 +23,22 @@ function render(){
  for(const p of data.positions)card(p.ticker+' · '+p.qty+'주','평가가 '+usd(p.market_price)+' / 매입가 '+usd(p.avg_price),'평가손익 '+usd(p.unrealized_usd)+' · 시세 '+(p.price_as_of||'—'));if(!data.positions.length)v.append(el('p','보유 종목 없음'))}
  if(tab===1){heading('보유·매도 의결');stamp((data.committee_at||'—')+' KST · '+(data.phase||'—'));for(const r of data.holdings)card(r.ticker+' · '+(r.decision==='EXIT'?'매도':'보유'),'매도 '+r.yes_exit+'표 / 보유 '+r.no_exit+'표',r.summary_ko);heading('진입 의결');for(const r of data.entries)card(r.ticker,r.decision==='APPROVED_FOR_ENTRY'?'진입 승인':'진입 보류','찬성 '+r.yes_count+'표 / 반대 '+r.no_count+'표')}
  if(tab===2){heading('직원별 업무 보고');stamp(data.report_at);for(const a of data.agents)card([a.person,a.duty].filter(Boolean).join(' · '),a.summary||'등록된 요약 없음',[a.last_run,a.status].filter(Boolean).join(' · '))}
+ if(tab===3){
+   heading('모니터 전원');v.append(el('p','화면을 꺼도 자동매매는 계속 실행됩니다. PC에서 마우스나 키보드를 사용하면 화면이 다시 켜집니다.'));
+   const button=el('button','모니터 끄기'),note=el('p',displayMessage);
+   note.setAttribute('role','status');button.disabled=displayBusy;
+   button.onclick=async()=>{
+     displayBusy=true;button.disabled=true;const session=token;
+     try{const r=await fetch(base+'/api/v1/display/off',{method:'POST',headers:{Authorization:'Bearer '+session},redirect:'error',signal:AbortSignal.timeout(10000)});
+       if(token!==session)return;
+       if(r.status===401){lock();$('message').textContent='다시 로그인해 주세요.';return}
+       displayMessage=r.status===202?'Windows에 화면 끄기를 요청했습니다.':'화면 끄기 요청이 거절되었습니다.';
+     }catch{if(token===session)displayMessage='연결이 끊겨 요청 결과를 확인할 수 없습니다.'}
+     finally{displayBusy=false;if(token&&tab===3&&data)render()}
+   };v.append(button,note);
+ }
 }
+let displayBusy=false,displayMessage='';
 function lock(){++activeRequest;token='';data=null;$('view').replaceChildren();$('live').hidden=true;$('logout').hidden=true;$('lock').hidden=false;$('pin').value='';$('message').textContent=''}
 async function endpoint(){
  const r=await fetch('./endpoint.json',{cache:'no-store',signal:AbortSignal.timeout(10000)});
