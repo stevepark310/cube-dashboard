@@ -175,5 +175,20 @@ function showDomestic(d){
  }
  fills.append(d.orders.length?table(['종목','구분','주문','체결','미체결','지정가'],d.orders.map(o=>[o.iem_nm,o.sby_dit_cd_nm,num(o.orr_qty),num(o.tot_cns_qty),num(o.ny_cns_qty),won(o.orr_pr)])):E('p','오늘 국내 주문 없음'));
  profits.append(d.pnl.length?table(['거래일','매수','매도','실현손익'],[...d.pnl].sort((a,b)=>b.sby_dt.localeCompare(a.sby_dt)).map(p=>[p.sby_dt,won(p.byn_amt),won(p.sll_amt),won(p.pls_amt)])):E('p','12월 1일 이후 국내 매매 내역 없음'));
- domesticView.replaceChildren(summary,holdings,decisions,fills,profits);
+ const scan=panel('시가총액 순위 · 신규 매수 심사'),items=Object.entries(d.screening||{});
+ const labels={foreign:'외국인 순매수',confirmation:'지분율·거래원 확인',sector:'동일 업종 흐름',global_market:'미국·글로벌 종가',technical:'기술적 진입 조건'};
+ scan.append(stats([['코스피',items.filter(([,r])=>r.market==='KOSPI').length+'종목'],['코스닥',items.filter(([,r])=>r.market==='KOSDAQ').length+'종목'],['백테스트 통과',items.filter(([,r])=>r.history?.pass).length+'종목'],['신규 매수 심사 대상',items.filter(([,r])=>r.pass_entry).length+'종목']]));
+ scan.append(E('small',d.research_at?'분석 '+new Date(d.research_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' KST':'국내 순위 자료 대기','stamp'));
+ const ranking=E('details'),list=E('div',null,'scroll');
+ ranking.append(E('summary','종목별 검증 결과 보기'));
+ for(const [code,r] of items.sort((a,b)=>b[1].market.localeCompare(a[1].market)||a[1].rank-b[1].rank)){
+  const h=r.history;
+  list.append(textButton(r.name,r.market+' '+r.rank+'위',r.pass_entry?'심사 대상':'대기',()=>dialog(r.name+' · '+code,
+   fields([['기준 거래일',r.asof],['백테스트',h?.reason||r.reason||'자료 부족'],['검증 거래 수',h?.trades],
+    ['두 검증구간 순수익률',h?.fold_net_pct?.map(pct).join(' / ')],['왕복 비용 가정',pct(h?.roundtrip_cost_pct)],
+    ...Object.entries(r.checks||{}).map(([key,value])=>[labels[key]||key,value?'통과':'미충족'])]))));
+ }
+ ranking.append(list);scan.append(ranking);
+ if(!d.board.length)decisions.append(E('p','현재 심사할 매수 후보와 보유 종목이 없습니다.'));
+ domesticView.replaceChildren(summary,holdings,scan,decisions,fills,profits);
 }
