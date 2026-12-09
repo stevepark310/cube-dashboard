@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>CUBE · 운용 현황</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0a1220;color:#ebf1f8;font:16px/1.55 system-ui,sans-serif}main{max-width:980px;margin:auto;padding:24px 18px 64px}header,form,nav,.line{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{justify-content:space-between;border-bottom:1px solid #344459}h1{font-size:1.55rem}h2{font-size:1.18rem;margin:26px 0 10px}h3{margin:0;font-size:1rem}small,.muted{color:#b2c0d0}button,input{font:inherit;padding:9px 14px;border:1px solid #52657b;border-radius:8px}button{background:#183147;color:#edf5fb;cursor:pointer}button[aria-selected=true],form button{background:#a7e3d5;color:#0c2731}input{width:8em}article{padding:14px 16px;background:#132135;border:1px solid #29394e;border-radius:10px;margin:8px 0}p{margin:5px 0}.value{font-size:1.35rem;font-variant-numeric:tabular-nums}.line{justify-content:space-between}nav{gap:6px;margin:18px 0}#message{min-height:1.5em;color:#edc888}[hidden]{display:none!important}label{display:block}a{color:#a7e3d5}
+</style></head><body><main>
+<header><h1>CUBE 운용 현황</h1><button hidden id="logout">잠그기</button></header>
+<section id="lock"><h2>대시보드 잠금 해제</h2><form id="form"><label for="pin">비밀번호</label>
+<input id="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required autocomplete="current-password"><button>열기</button></form></section>
+<p id="message" role="status" aria-live="polite"></p><section id="live" hidden><nav aria-label="화면 선택"></nav><div id="view"></div></section>
+</main><script>
+'use strict';
+const $=id=>document.getElementById(id), tabs=['실계좌','위원회','직원 보고'];
+let base='', token='', data=null, tab=0, activeRequest=0;
+function el(tag,text,cls){const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n}
+function usd(n){return n==null?'—':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n)}
+function render(){
+ const v=$('view');v.replaceChildren();const nav=document.querySelector('nav');nav.replaceChildren();
+ tabs.forEach((t,i)=>{const b=el('button',t);b.setAttribute('aria-selected',String(i===tab));b.onclick=()=>{tab=i;render()};nav.append(b)});
+ const heading=t=>v.append(el('h2',t)), stamp=t=>v.append(el('small',t||'자료 시각 미확인'));
+ function card(title,line,detail){const a=el('article');a.append(el('h3',title),el('p',line),el('small',detail));v.append(a)}
+ if(tab===0){const a=data.account;heading('계좌 평가액');v.append(el('p',usd(a.current_total_equity_usd),'value'));stamp('잔고 동기화 '+(a.last_synced||'—')+' · '+(a.api_status||'—'));v.append(el('p','현금 '+usd(a.cash_buffer_usd)));heading('보유 종목');
+ for(const p of data.positions)card(p.ticker+' · '+p.qty+'주','평가가 '+usd(p.market_price)+' / 매입가 '+usd(p.avg_price),'평가손익 '+usd(p.unrealized_usd)+' · 시세 '+(p.price_as_of||'—'));if(!data.positions.length)v.append(el('p','보유 종목 없음'))}
+ if(tab===1){heading('보유·매도 의결');stamp((data.committee_at||'—')+' KST · '+(data.phase||'—'));for(const r of data.holdings)card(r.ticker+' · '+(r.decision==='EXIT'?'매도':'보유'),'매도 '+r.yes_exit+'표 / 보유 '+r.no_exit+'표',r.summary_ko);heading('진입 의결');for(const r of data.entries)card(r.ticker,r.decision==='APPROVED_FOR_ENTRY'?'진입 승인':'진입 보류','찬성 '+r.yes_count+'표 / 반대 '+r.no_count+'표')}
+ if(tab===2){heading('직원별 업무 보고');stamp(data.report_at);for(const a of data.agents)card([a.person,a.duty].filter(Boolean).join(' · '),a.summary||'등록된 요약 없음',[a.last_run,a.status].filter(Boolean).join(' · '))}
+}
+function lock(){++activeRequest;token='';data=null;$('view').replaceChildren();$('live').hidden=true;$('logout').hidden=true;$('lock').hidden=false;$('pin').value='';$('message').textContent=''}
+async function endpoint(){const r=await fetch('./endpoint.json',{cache:'no-store'});if(!r.ok)throw Error('연결 주소를 읽을 수 없습니다.');const u=new URL((await r.json()).endpoint);if(u.protocol!=='https:'||u.pathname!=='/'||u.username||u.password)throw Error('연결 주소를 확인해 주세요.');return u.origin}
+async function refresh(){
+ if(!token)return;const seq=++activeRequest;
+ try{const r=await fetch(base+'/api/v1/status',{cache:'no-store',headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(12000)});
+ if(seq!==activeRequest)return;if(r.status===401){lock();$('message').textContent='세션이 만료되었습니다. 다시 로그인해 주세요.';return}
+ if(!r.ok)throw Error();const payload=await r.json();if(seq!==activeRequest)return;data=payload;render();$('message').textContent='조회 '+new Date().toLocaleTimeString('ko-KR');}
+ catch{if(seq===activeRequest)$('message').textContent='PC 연결 끊김 · 마지막으로 받은 자료를 표시합니다.'}
+}
+$('form').onsubmit=async e=>{e.preventDefault();$('message').textContent='연결 중…';const button=e.target.querySelector('button');button.disabled=true;
+ try{base=await endpoint();const r=await fetch(base+'/api/v1/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:$('pin').value}),signal:AbortSignal.timeout(12000)});
+ if(!r.ok)throw Error(r.status===401?'비밀번호가 일치하지 않습니다.':r.status===429?'입력 횟수를 초과했습니다. 15분 후 다시 시도해 주세요.':'PC에 연결할 수 없습니다.');
+ token=(await r.json()).token;$('pin').value='';$('lock').hidden=true;$('live').hidden=false;$('logout').hidden=false;await refresh()}catch(err){$('message').textContent=err.message==='Failed to fetch'?'PC에 연결할 수 없습니다.':err.message}finally{button.disabled=false}};
+$('logout').onclick=lock;setInterval(()=>{if(!document.hidden)refresh()},30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
+</script></body></html>
