@@ -69,7 +69,7 @@ function committee(){
  const e=data.entries,h=data.holdings,n=e.filter(r=>r.decision==='APPROVED_FOR_ENTRY').length;
  const head=panel('매수 안건 집계');head.append(stats([['후보',e.length],['가결',n],['부결',e.length-n]]));
  function ballot(r,hold){return textButton(r.ticker,hold?(r.decision==='EXIT'?'매도 가결':'보유 유지'):(r.decision==='APPROVED_FOR_ENTRY'?'가결':'기각'),hold?'매도 '+r.yes_exit+' : 보유 '+r.no_exit:'찬성 '+r.yes_count+' : 반대 '+r.no_count,()=>{
- const body=E('div');body.append(E('p',r.summary_ko));for(const x of r.votes)body.append(add(E('article'),row(x.person,({YES:'찬성',NO:'반대',EXIT:'매도',HOLD:'보유'})[x.vote]||x.vote),E('p',x.reason),E('small',x.response||'','muted')));dialog(r.ticker+' · 위원별 의결',body)})}
+ const body=E('div');body.append(E('p',r.summary_ko));for(const x of r.votes)body.append(add(E('article'),row(x.person,[x.initial,x.vote].map(v=>({YES:'찬성',NO:'반대',EXIT:'매도',HOLD:'보유'})[v]||v||'—').join(' → ')),E('p',x.reason),E('small',x.response||'','muted'),E('small',x.report?' · 10분 보고 '+x.report:'','stamp')));dialog(r.ticker+' · 위원별 의결',body)})}
  const held=panel('보유 종목 의결'),entry=panel('매수 후보 의결');held.append(...h.map(r=>ballot(r,true)));entry.append(add(E('div',null,'scroll'),...e.map(r=>ballot(r,false))),E('p',data.committee_at+' KST','stamp'));
  const staff=panel('직원별 담당 업무');staff.append(add(E('div',null,'people'),...data.agents.map(a=>add(button(null,()=>dialog(a.person+' · '+a.title,E('p',a.specialty),E('p',a.duty),E('p',a.description),E('p',a.summary),E('small',a.last_run,'muted')),'tile'),E('strong',a.person+' · '+a.title),E('p',a.specialty,'muted')))));
  return [head,held,entry,staff];
@@ -79,6 +79,10 @@ function feed(){
  function drawPost(p){const line=p.summary||(p.content||'').split('\n')[0];return textButton(p.agent_person,line,p.timestamp,()=>{
  const body=E('div');body.append(E('p',p.content),E('h3','다음 업무'),E('p',p.action_required||'기록 없음'));
  for(const m of p.metrics||[])body.append(row(m.label,m.value));
+ const sources=p.improvement?.market_sources||[],ratings=p.improvement?.consensus||[];
+ function sourceLink(label,url){if(!url?.startsWith('https://'))return;const link=E('a',label,'item research');link.href=url;link.target='_blank';link.rel='noopener noreferrer';body.append(link)}
+ if(sources.length){body.append(E('h3','담당 업무 관련 시장 자료'));for(const r of sources)sourceLink(r.source+' · '+new Date(r.published).toLocaleString('ko-KR')+' · '+r.title,r.link)}
+ if(ratings.length){body.append(E('h3','Nasdaq 증권사 컨센서스'));for(const r of ratings)sourceLink(r.symbol+' · '+r.rating+' · '+r.count+'명 · 조회 '+new Date(r.observed*1000).toLocaleString('ko-KR'),r.url)}
  const im=p.improvement;if(im){body.append(E('h3','직전 보고 대비'));body.append(E('p',im.changes.length?im.changes.map(x=>x.label+'  '+x.before+' → '+x.after).join('\n'):im.prior_at?'비교 지표 변화 없음':'비교할 이전 보고 없음'));
  if(im.research){const r=im.research;body.append(E('h3','기술 검토 자료'),E('p',r.project+' · '+r.title),E('p',r.excerpt),E('p','검증 과제 · '+r.question));if(r.url.startsWith('https://github.com/')){const a=E('a','공식 릴리스 보기','research');a.href=r.url;a.target='_blank';a.rel='noopener noreferrer';body.append(a)}}}dialog(p.agent_person+' · 업무 보고',body)})}
  for(const p of data.posts)list.append(drawPost(p));s.append(list);
@@ -191,6 +195,8 @@ function showDomestic(d){
  ranking.append(list);scan.append(ranking);
  if(!d.board.length)decisions.append(E('p','현재 심사할 매수 후보와 보유 종목이 없습니다.'));
  
+
+ const heldTable=holdings.querySelector('.tablewrap');if(heldTable)heldTable.replaceWith(table(['종목','수량','평단가','현재가','익절 기준','익절까지','손절 기준','손절까지','평가손익'],d.positions.map(p=>{const r=d.board.find(x=>x.code===p.iem_cd),gap=v=>v>0&&p.now_pr>0?pct((v/p.now_pr-1)*100):'—';return [p.iem_nm,num(p.itg_bnc_qty),won(p.phs_pr),won(p.now_pr),won(r?.target),gap(r?.target),won(r?.stop),gap(r?.stop),won(p.eal_pls_amt)]})));
  const nav=E('nav');nav.setAttribute('aria-label','국내주식 메뉴');nav.append(...tabs.map((t,i)=>{const b=button(t,()=>{krTab=i;showDomestic(d);if(i===4)krLoadLogs(false)});b.setAttribute('aria-current',String(i===krTab));return b}));
  const body=E('div',null,'workspace-grid'),trades=panel('국내 거래 타임라인');
  const track=E('div',null,'track'),axis=add(E('div',null,'axis'),E('span','09:00 KST'),E('span','15:30 KST'));
