@@ -50,7 +50,7 @@ async function showFill(f){
  const target=E('div');const paint=(q,msg)=>target.replaceChildren(fields([['체결',f.side==='BUY'?'매수':'매도'],['미국 동부 시각',f.time_et||'체결 시각 미확인'],['기록 시각',f.recorded_kst+' KST'],['수량',num(f.qty)+'주'],['매수가 · FIFO 평단',money(f.entry)],['체결가',money(f.price)],['현재가 · 최근 시세',money(q?.price)],['가격 기준 시각',q?.as_of||'미수신']]),E('p',msg,'muted'));
  const id=dialog(f.ticker+' · 체결 상세',target),fallback=data.prices[f.ticker];paint(fallback,'최근 1분봉 조회 중');
  async function quote(){
- try{const q=await api('/quotes/'+encodeURIComponent(f.ticker));if(id===dialogId)paint(q,q.source+' · 거래소 시세가 지연될 수 있습니다.')}
+ try{const q=await api('/quotes/'+encodeURIComponent(f.ticker));if(id===dialogId){paint(q,q.source+' · 거래소 시세가 지연될 수 있습니다.');if(q.book)target.append(E('h3','NH 실시간 호가'),table(['호가','매수 / 잔량','매도 / 잔량'],q.book.levels.map((l,i)=>[i+1,money(l.bid)+' / '+num(l.bid_size),money(l.ask)+' / '+num(l.ask_size)])),E('small','호가 수신 '+q.book.received,'stamp'))}}
  catch{if(id===dialogId)paint(fallback,'1분봉 조회 지연 · 저장된 시세 기준')}
  if(id===dialogId)setTimeout(()=>{if(id===dialogId)quote()},30000);
  }quote();
@@ -63,7 +63,7 @@ function positions(){
  const m=data.macro,a=m.composite,o=m.outlook,b=panel('CUBE-M8 선행지표');
  b.append(table(['지수','점수 / 100','기대 수익 · '+o.horizon_days+'거래일'],[[num(a.index),num(a.score),pct(o.expected_return_pct)]]),E('p',(a.regime_ko||'')+' · 관측 '+m.as_of+' · 산출 '+m.at+' KST','stamp'),E('p',o.source||'','stamp'));
  for(const g of m.blocks){const det=E('details');det.append(E('summary',g.name+' · Z '+num(g.z)),table(['구성 지표','변환값','관측 기간'],g.members.map(x=>[x.label,x.available?num(x.latest_value):'미수신',x.last_period])));b.append(det)}
- if(m.yields)b.append(table(['미 국채','3개월','2년','10년','30년'],[['수익률',...['3m','2y','10y','30y'].map(k=>pct(m.yields[k]))]]),E('small','채권 스냅샷 '+m.yield_at+' KST','stamp'));return [s,b];
+ if(m.yields)b.append(table(['미 국채','3개월','2년','10년','30년'],[['수익률',...['3m','2y','10y','30y'].map(k=>pct(m.yields[k]))]]),E('small','채권 스냅샷 '+m.yield_at+' KST','stamp'));const sections=[s,b],g=data.gold;if(g){const card=panel('KRX 금현물 · 원화 전용');card.append(stats([['주문 가능',num(g.cash)+'원'],['보유 평가·매입 상한 기준',num(g.exposure)+'원'],['1회 한도',num(g.limit)+'원'],['총 보유 한도',num(g.total)+'원']]),E('small',g.at+' KST','stamp'));for(const r of g.rows){const detail=E('details');detail.append(E('summary',(r.code==='M04020000'?'금 1kg':'미니금 100g')+' · '+num(r.trade?.cheprice?Number(r.trade.cheprice):r.price)+'원/g · '+r.qty+'g'),E('p',r.funding_request||r.status),fields([['위원회',r.decision||'심의 대기'],['찬성',r.yes??'—'],['매수 1호가',r.book?.p_bid||'수신 대기'],['매도 1호가',r.book?.p_offer||'수신 대기'],['예상체결가',r.auction?.eqprice||'수신 대기']]));card.append(detail)}sections.push(card)}return sections;
 }
 function committee(){
  const e=data.entries,h=data.holdings,n=e.filter(r=>r.decision==='APPROVED_FOR_ENTRY').length;
@@ -81,7 +81,12 @@ function feed(){
  for(const m of p.metrics||[])body.append(row(m.label,m.value));
  const im=p.improvement;if(im){body.append(E('h3','직전 보고 대비'));body.append(E('p',im.changes.length?im.changes.map(x=>x.label+'  '+x.before+' → '+x.after).join('\n'):im.prior_at?'비교 지표 변화 없음':'비교할 이전 보고 없음'));
  if(im.research){const r=im.research;body.append(E('h3','기술 검토 자료'),E('p',r.project+' · '+r.title),E('p',r.excerpt),E('p','검증 과제 · '+r.question));if(r.url.startsWith('https://github.com/')){const a=E('a','공식 릴리스 보기','research');a.href=r.url;a.target='_blank';a.rel='noopener noreferrer';body.append(a)}}}dialog(p.agent_person+' · 업무 보고',body)})}
- for(const p of data.posts)list.append(drawPost(p));s.append(list);return [s];
+ for(const p of data.posts)list.append(drawPost(p));s.append(list);
+ const t=panel('텔레그램 · 국내외 시장 소식'),tg=data.telegram||{channels:{},posts:[],count:0};
+ t.append(E('p','최근 24시간 중복 제외 '+tg.count+'건 · 원문 게시 시각 기준','stamp'));
+ const msgs=E('div',null,'scroll');for(const m of tg.posts){const a=E('a',m.title,'item research');a.href=m.link;a.target='_blank';a.rel='noreferrer noopener';msgs.append(add(E('article'),E('small','@'+m.channel+' · '+new Date(m.published).toLocaleString('ko-KR'),'muted'),a))}
+ t.append(msgs);const health=E('details');health.append(E('summary','수집 채널 상태'));for(const [k,v] of Object.entries(tg.channels))health.append(row('@'+k,v.status));t.append(health);
+ return [s,t];
 }
 function dayDetail(d){
  const trades=d.wins+d.losses+d.flat;
@@ -121,3 +126,19 @@ async function refresh(){if(!token)return;const seq=++cycle;try{const fresh=awai
 async function setup(){try{base=await endpoint();$('form').hidden=false;$('message').textContent=''}catch(e){$('message').replaceChildren(E('span',e.message+' '),button('다시 확인',setup))}}
 $('form').onsubmit=async e=>{e.preventDefault();const b=e.target.querySelector('button');b.disabled=true;try{base=await endpoint();const r=await fetch(base+'/api/v1/login',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:$('pin').value}),signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error(r.status===401?'비밀번호가 일치하지 않습니다.':r.status===429?'15분 뒤 다시 시도해 주세요.':'PC에 연결할 수 없습니다.');token=(await r.json()).token;$('pin').value='';$('lock').hidden=true;$('live').hidden=false;$('logout').hidden=false;await refresh()}catch(err){$('message').textContent=err.message}finally{b.disabled=false}};
 $('logout').onclick=lock;setup();setInterval(()=>{if(token&&!document.hidden)refresh()},30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
+
+async function pushPost(path,payload){
+ const r=await fetch(base+'/api/v1/push/'+path,{method:'POST',redirect:'error',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(12000)});
+ if(!r.ok)throw Error(r.status===401?'다시 로그인해 주세요.':'알림 등록 또는 전송에 실패했습니다.');return r.json()
+}
+$('registerPush').onclick=async()=>{
+ const msg=$('pushStatus');try{
+ if(!('serviceWorker'in navigator)||!('PushManager'in window)||!('Notification'in window))throw Error('이 브라우저에서 푸시를 사용할 수 없습니다. iPhone은 홈 화면에 추가한 아이콘으로 열어 주세요.');
+ if(await Notification.requestPermission()!=='granted')throw Error('휴대폰의 사이트 알림 권한을 허용해 주세요.');
+ const registration=await navigator.serviceWorker.register('./push-worker.js');await navigator.serviceWorker.ready;
+ const key=(await api('/push/key')).publicKey.replace(/-/g,'+').replace(/_/g,'/');
+ let sub=await registration.pushManager.getSubscription();if(!sub)sub=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:Uint8Array.from(atob(key),c=>c.charCodeAt(0))});
+ const device=(await pushPost('subscribe',sub.toJSON())).device;await pushPost('test',{device});msg.textContent='테스트 알림 전송을 요청했습니다. 휴대폰 알림 센터에서 확인해 주세요.';
+ }catch(e){msg.textContent=e.message}
+};
+$('removePush').onclick=async()=>{try{const r=await navigator.serviceWorker.getRegistration('./');const s=await r?.pushManager.getSubscription();if(s)await s.unsubscribe();$('pushStatus').textContent='이 기기의 알림 연결이 해제되었습니다.'}catch{$('pushStatus').textContent='휴대폰 설정에서 알림 권한을 확인해 주세요.'}};
