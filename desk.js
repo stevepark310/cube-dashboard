@@ -63,7 +63,7 @@ function positions(){
  const m=data.macro,a=m.composite,o=m.outlook,b=panel('CUBE-M8 선행지표');
  b.append(table(['지수','점수 / 100','기대 수익 · '+o.horizon_days+'거래일'],[[num(a.index),num(a.score),pct(o.expected_return_pct)]]),E('p',(a.regime_ko||'')+' · 관측 '+m.as_of+' · 산출 '+m.at+' KST','stamp'),E('p',o.source||'','stamp'));
  for(const g of m.blocks){const det=E('details');det.append(E('summary',g.name+' · Z '+num(g.z)),table(['구성 지표','변환값','관측 기간'],g.members.map(x=>[x.label,x.available?num(x.latest_value):'미수신',x.last_period])));b.append(det)}
- if(m.yields)b.append(table(['미 국채','3개월','2년','10년','30년'],[['수익률',...['3m','2y','10y','30y'].map(k=>pct(m.yields[k]))]]),E('small','채권 스냅샷 '+m.yield_at+' KST','stamp'));const sections=[s,b],g=data.gold;if(g){const card=panel('KRX 금현물 · 원화 전용');card.append(stats([['주문 가능',num(g.cash)+'원'],['보유 평가·매입 상한 기준',num(g.exposure)+'원'],['1회 한도',num(g.limit)+'원'],['총 보유 한도',num(g.total)+'원']]),E('small',g.at+' KST','stamp'));for(const r of g.rows){const detail=E('details');detail.append(E('summary',(r.code==='M04020000'?'금 1kg':'미니금 100g')+' · '+num(r.trade?.cheprice?Number(r.trade.cheprice):r.price)+'원/g · '+r.qty+'g'),E('p',r.funding_request||r.status),fields([['위원회',r.decision||'심의 대기'],['찬성',r.yes??'—'],['매수 1호가',r.book?.p_bid||'수신 대기'],['매도 1호가',r.book?.p_offer||'수신 대기'],['예상체결가',r.auction?.eqprice||'수신 대기']]));card.append(detail)}sections.push(card)}return sections;
+ if(m.yields)b.append(table(['미 국채','3개월','2년','10년','30년'],[['수익률',...['3m','2y','10y','30y'].map(k=>pct(m.yields[k]))]]),E('small','채권 스냅샷 '+m.yield_at+' KST','stamp'));const sections=[s,b],g=data.gold;if(g){const card=panel('KRX 금현물 · 원화 전용');card.append(stats([['주문 가능',num(g.cash)+'원'],['보유 평가·매입 상한 기준',num(g.exposure)+'원'],['1회 한도',g.limit==null?'별도 한도 없음':num(g.limit)+'원'],['총 보유 한도',g.total==null?'별도 한도 없음':num(g.total)+'원']]),E('small',g.at+' KST','stamp'));for(const r of g.rows){const detail=E('details');detail.append(E('summary',(r.code==='M04020000'?'금 1kg':'미니금 100g')+' · '+num(r.trade?.cheprice?Number(r.trade.cheprice):r.price)+'원/g · '+r.qty+'g'),E('p',r.funding_request||r.status),fields([['위원회',r.decision||'심의 대기'],['찬성',r.yes??'—'],['매수 1호가',r.book?.p_bid||'수신 대기'],['매도 1호가',r.book?.p_offer||'수신 대기'],['예상체결가',r.auction?.eqprice||'수신 대기']]));card.append(detail)}sections.push(card)}return sections;
 }
 function committee(){
  const e=data.entries,h=data.holdings,n=e.filter(r=>r.decision==='APPROVED_FOR_ENTRY').length;
@@ -119,10 +119,10 @@ function render(){
  $('view').replaceChildren(...[positions,committee,feed,pnl,logs][tab]());
  const fresh=$('view').querySelector('[data-scroll]');if(fresh&&fresh.dataset.scroll===key)fresh.scrollTop=top;
 }
-function lock(){++cycle;token='';data=null;tab=0;logRows=[];more=false;selected='';$('detail').close();for(const id of ['view','overview','timeline','tabs','sessionDay','detailBody'])$(id).replaceChildren();$('live').hidden=true;$('logout').hidden=true;$('lock').hidden=false;$('pin').value='';$('message').textContent=''}
+function lock(){market='US';domesticView.replaceChildren();selectMarket();++cycle;token='';data=null;tab=0;logRows=[];more=false;selected='';$('detail').close();for(const id of ['view','overview','timeline','tabs','sessionDay','detailBody'])$(id).replaceChildren();$('live').hidden=true;$('logout').hidden=true;$('lock').hidden=false;$('pin').value='';$('message').textContent=''}
 async function endpoint(){const r=await fetch('./endpoint.json',{cache:'no-store',signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('휴대폰 연결 주소가 아직 등록되지 않았습니다.');const u=new URL((await r.json()).endpoint);if(u.protocol!=='https:'||u.pathname!=='/'||u.username||u.password)throw Error('연결 설정을 확인해 주세요.');return u.origin}
 async function api(path){const session=token;const r=await fetch(base+'/api/v1'+path,{headers:{Authorization:'Bearer '+session},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(12000)});if(r.status===401&&session===token){lock();$('message').textContent='세션이 만료되었습니다. 다시 로그인해 주세요.'}if(!r.ok)throw Error('조회 실패');return r.json()}
-async function refresh(){if(!token)return;const seq=++cycle;try{const fresh=await api('/status');if(seq!==cycle)return;data=fresh;overview();render();$('message').textContent='최근 조회 '+new Date().toLocaleTimeString('ko-KR');if(tab===4)fetchLogs()}catch{if(seq===cycle)$('message').textContent='PC 응답 지연 · 표시된 자료의 기준 시각을 확인해 주세요.'}}
+async function refresh(){if(!token)return;const seq=++cycle;try{if(market==='KR'){const domestic=await api('/domestic');if(seq!==cycle)return;showDomestic(domestic);$('message').textContent='최근 조회 '+new Date().toLocaleTimeString('ko-KR');return}const fresh=await api('/status');if(seq!==cycle)return;data=fresh;overview();render();$('message').textContent='최근 조회 '+new Date().toLocaleTimeString('ko-KR');if(tab===4)fetchLogs()}catch{if(seq===cycle)$('message').textContent='PC 응답 지연 · 표시된 자료의 기준 시각을 확인해 주세요.'}}
 async function setup(){try{base=await endpoint();$('form').hidden=false;$('message').textContent=''}catch(e){$('message').replaceChildren(E('span',e.message+' '),button('다시 확인',setup))}}
 $('form').onsubmit=async e=>{e.preventDefault();const b=e.target.querySelector('button');b.disabled=true;try{base=await endpoint();const r=await fetch(base+'/api/v1/login',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:$('pin').value}),signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error(r.status===401?'비밀번호가 일치하지 않습니다.':r.status===429?'15분 뒤 다시 시도해 주세요.':'PC에 연결할 수 없습니다.');token=(await r.json()).token;$('pin').value='';$('lock').hidden=true;$('live').hidden=false;$('logout').hidden=false;await refresh()}catch(err){$('message').textContent=err.message}finally{b.disabled=false}};
 $('logout').onclick=lock;setup();setInterval(()=>{if(token&&!document.hidden)refresh()},30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
@@ -142,3 +142,38 @@ $('registerPush').onclick=async()=>{
  }catch(e){msg.textContent=e.message}
 };
 $('removePush').onclick=async()=>{try{const r=await navigator.serviceWorker.getRegistration('./');const s=await r?.pushManager.getSubscription();if(s)await s.unsubscribe();$('pushStatus').textContent='이 기기의 알림 연결이 해제되었습니다.'}catch{$('pushStatus').textContent='휴대폰 설정에서 알림 권한을 확인해 주세요.'}};
+let market='US';
+const marketBar=panel('시장 선택'), domesticView=E('section');
+const overseasNodes=Array.from($('live').children);
+const marketButtons=['US','KR'].map((value,i)=>button(['해외주식','국내주식'][i],()=>{
+ market=value;
+ $('detail').close();
+ selectMarket();
+ refresh();
+}));
+marketBar.append(...marketButtons);
+$('live').prepend(marketBar);
+$('live').append(domesticView);
+function selectMarket(){
+ const domestic=market==='KR';
+ for(const node of overseasNodes)node.hidden=domestic;
+ domesticView.hidden=!domestic;
+ marketButtons.forEach((b,i)=>b.setAttribute('aria-pressed',String(domestic===Boolean(i))));
+ if(domestic)domesticView.replaceChildren(E('p','국내 계좌 조회 중…'));
+}
+selectMarket();
+function showDomestic(d){
+ const won=n=>Number.isFinite(n)?num(n)+'원':'—';
+ const summary=panel('국내주식 · KRX'), holdings=panel('보유 포지션'), decisions=panel('10인 위원회'),fills=panel('오늘 주문 및 체결'),profits=panel('일별 실현손익');
+ summary.append(stats([['예수금',won(d.deposit)],['가용 원화',won(d.cash)],['보유 종목',String(new Set(d.positions.map(p=>p.iem_cd)).size)],['운영',d.live?'실주문 설정':'점검 모드']],'kpis'),
+ E('p',d.session+' · 기준 '+new Date(d.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' KST','stamp'));
+ holdings.append(d.positions.length?table(['종목','수량','평단가','현재가','평가손익'],d.positions.map(p=>[p.iem_nm,num(p.itg_bnc_qty),won(p.phs_pr),won(p.now_pr),won(p.eal_pls_amt)])):E('p','국내 보유 종목 없음'));
+ for(const r of d.board){
+  const title=r.name+' · '+r.code;
+  const label={APPROVED_FOR_ENTRY:'매수 가결',REJECTED:'매수 부결',EXIT:'매도 가결',HOLD:'보유 유지'}[r.decision]||r.decision;
+  decisions.append(textButton(title,label+' · '+(r.eligible?'지정가 감시 중':d.session==='장외'?'장외 참고':'주문 조건 대기'),won(r.price),()=>dialog(title,E('p',r.reason||label),...(r.votes||[]).map(v=>add(E('article',null,'item'),E('strong',v.person+' · '+v.vote),E('p',v.reason))))));
+ }
+ fills.append(d.orders.length?table(['종목','구분','주문','체결','미체결','지정가'],d.orders.map(o=>[o.iem_nm,o.sby_dit_cd_nm,num(o.orr_qty),num(o.tot_cns_qty),num(o.ny_cns_qty),won(o.orr_pr)])):E('p','오늘 국내 주문 없음'));
+ profits.append(d.pnl.length?table(['거래일','매수','매도','실현손익'],[...d.pnl].sort((a,b)=>b.sby_dt.localeCompare(a.sby_dt)).map(p=>[p.sby_dt,won(p.byn_amt),won(p.sll_amt),won(p.pls_amt)])):E('p','12월 1일 이후 국내 매매 내역 없음'));
+ domesticView.replaceChildren(summary,holdings,decisions,fills,profits);
+}
