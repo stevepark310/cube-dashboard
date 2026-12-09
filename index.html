@@ -1,304 +1,53 @@
-<!DOCTYPE html>
-<html lang="ko">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="robots" content="noindex, nofollow, noarchive">
-<meta name="referrer" content="no-referrer">
-<title>CUBE QUANT — 잠금</title>
-<meta name="theme-color" content="#070b14">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230ea5e9'/%3E%3Cpath d='M16 7l8 4.5v9L16 25l-8-4.5v-9L16 7z' fill='%230b1220'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.min.css">
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>CUBE · 운용 현황</title>
 <style>
-  :root{
-    --bg:#070b14; --bg2:#0a1120; --panel:rgba(15,23,42,.72); --line:#1e293b; --line2:#27354b;
-    --txt:#e9eef8; --muted:#93a3b8; --dim:#64748b; --down:#f87171; --accent:#38bdf8;
-    --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
-  }
-  *{box-sizing:border-box}
-  html,body{height:100%;margin:0}
-  body{
-    background:
-      radial-gradient(1100px 520px at 12% -8%, rgba(56,189,248,.14), transparent 62%),
-      radial-gradient(900px 460px at 88% -4%, rgba(167,139,250,.13), transparent 60%),
-      linear-gradient(180deg,var(--bg) 0%, var(--bg2) 46%, var(--bg) 100%);
-    background-attachment:fixed;
-    color:var(--txt);
-    font-family:'Pretendard',-apple-system,BlinkMacSystemFont,system-ui,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;
-    -webkit-font-smoothing:antialiased;
-    display:flex; align-items:center; justify-content:center;
-    padding:24px 16px calc(24px + env(safe-area-inset-bottom));
-  }
-  .card{
-    width:100%; max-width:392px;
-    background:var(--panel);
-    border:1px solid var(--line);
-    border-radius:22px;
-    padding:26px 22px 20px;
-    box-shadow:0 28px 60px -34px rgba(2,6,23,.95);
-    backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
-    animation:rise .35s ease-out both;
-  }
-  @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-  .brand{display:flex;align-items:center;gap:11px;margin-bottom:20px}
-  .mark{width:42px;height:42px;border-radius:12px;flex:0 0 auto;display:grid;place-items:center;
-    background:linear-gradient(140deg,#0ea5e9,#4f46e5 55%,#a78bfa);
-    box-shadow:0 10px 26px -12px rgba(56,189,248,.9)}
-  .mark svg{width:23px;height:23px}
-  h1{font-size:16px;margin:0;font-weight:800;letter-spacing:-.01em}
-  h1 small{display:block;font-size:11.5px;font-weight:600;color:var(--muted);letter-spacing:.02em;margin-top:2px}
-  .label{font-size:12.5px;color:var(--muted);margin:0 0 10px;font-weight:600}
-  .dots{display:flex;gap:12px;justify-content:center;margin:2px 0 6px}
-  .dot{width:15px;height:15px;border-radius:50%;border:1.5px solid var(--line2);background:transparent;transition:.15s}
-  .dot.on{border-color:var(--accent);background:var(--accent);box-shadow:0 0 0 4px rgba(56,189,248,.14)}
-  .msg{min-height:20px;text-align:center;font-size:12.5px;font-weight:600;color:var(--down);margin:6px 0 10px}
-  .msg.idle{color:var(--dim);font-weight:500}
-  .pad{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-top:4px}
-  .key{
-    appearance:none;border:1px solid var(--line2);background:rgba(148,163,184,.07);color:var(--txt);
-    font-family:var(--mono);font-size:20px;font-weight:600;
-    border-radius:14px;padding:15px 0;cursor:pointer;-webkit-tap-highlight-color:transparent;
-    transition:background .12s,transform .06s,border-color .12s;
-  }
-  .key:hover{background:rgba(148,163,184,.14);border-color:#334155}
-  .key:active{transform:scale(.97);background:rgba(56,189,248,.16);border-color:rgba(56,189,248,.45)}
-  .key.fn{font-size:13px;font-weight:700;color:var(--muted)}
-  .key.go{background:linear-gradient(140deg,#0ea5e9,#4f46e5);border-color:transparent;color:#fff;font-size:14px;font-weight:800}
-  .key.go:disabled{opacity:.55;cursor:progress}
-  .foot{margin-top:16px;padding-top:13px;border-top:1px solid var(--line);
-    font-size:11px;color:var(--dim);line-height:1.6;text-align:center}
-  .foot b{color:var(--muted);font-weight:700}
-  /* unlocked stage */
-  #stage{position:fixed;inset:0;display:none;background:var(--bg)}
-  #stage.on{display:block}
-  #frame{width:100%;height:100%;border:0;display:block;background:var(--bg)}
-  #lockBtn{
-    position:fixed;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:9999;
-    display:none;align-items:center;gap:6px;
-    font:600 12px/1 'Pretendard',system-ui,sans-serif;color:#cbd5e1;
-    background:rgba(7,11,20,.82);border:1px solid var(--line2);border-radius:999px;
-    padding:9px 13px;cursor:pointer;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
-    box-shadow:0 8px 22px -12px rgba(2,6,23,.9);opacity:.72;transition:opacity .15s
-  }
-  #lockBtn:hover{opacity:1}
-  #lockBtn.on{display:inline-flex}
-  .spin{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.35);
-    border-top-color:#fff;border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px}
-  @keyframes sp{to{transform:rotate(360deg)}}
-  @media (max-width:360px){ .key{font-size:18px;padding:13px 0} .card{padding:22px 16px 16px} }
-  /* 세션 키가 있으면 복호화가 끝날 때까지 잠금 카드를 감춰 깜빡임을 없앤다 */
-  body.checking .card{opacity:0;visibility:hidden}
-  body.checking::after{content:"";position:fixed;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;
-    border:2px solid rgba(148,163,184,.35);border-top-color:#38bdf8;border-radius:50%;animation:sp .7s linear infinite}
-</style>
-</head>
-<body>
-
-<div class="card" id="lockCard">
-  <div class="brand">
-    <div class="mark" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none"><path d="M12 3l7 4v10l-7 4-7-4V7l7-4z" stroke="#0b1220" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 8.2l3.4 1.9v4.2L12 16.2l-3.4-1.9v-4.2L12 8.2z" fill="#0b1220"/></svg>
-    </div>
-    <h1>CUBE QUANT<small>통합 대시보드 · 잠금</small></h1>
-  </div>
-
-  <p class="label">비밀번호 4자리를 입력하세요</p>
-  <div class="dots" id="dots" aria-hidden="true">
-    <span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span>
-  </div>
-  <div class="msg idle" id="msg" role="status" aria-live="polite">잠금 해제 후 본문이 복호화됩니다</div>
-
-  <div class="pad" id="pad">
-    <button class="key" data-k="1">1</button>
-    <button class="key" data-k="2">2</button>
-    <button class="key" data-k="3">3</button>
-    <button class="key" data-k="4">4</button>
-    <button class="key" data-k="5">5</button>
-    <button class="key" data-k="6">6</button>
-    <button class="key" data-k="7">7</button>
-    <button class="key" data-k="8">8</button>
-    <button class="key" data-k="9">9</button>
-    <button class="key fn" data-act="clear">초기화</button>
-    <button class="key" data-k="0">0</button>
-    <button class="key fn" data-act="del">⌫</button>
-  </div>
-
-  <div class="foot">
-    암호화된 스냅샷 · <b>2026-12-09 12:21:14 KST</b><br>
-    PBKDF2-SHA256 600,000회 + AES-GCM 256 · 비밀번호를 모르면 열람할 수 없습니다
-  </div>
-</div>
-
-<div id="stage" aria-hidden="true"><iframe id="frame" title="CUBE Quant Dashboard" allow="fullscreen"></iframe></div>
-<button id="lockBtn" type="button" title="잠금">🔒 <span>잠금</span></button>
-
-<script>
-(function(){
-  "use strict";
-  var SS_KEY = "cube_dash_k";
-  var payload = null;
-  var pin = "";
-  var busy = false;
-
-  var dots = [].slice.call(document.querySelectorAll(".dot"));
-  var msg  = document.getElementById("msg");
-  var card = document.getElementById("lockCard");
-  var stage= document.getElementById("stage");
-  var frame= document.getElementById("frame");
-  var lockBtn = document.getElementById("lockBtn");
-
-  function setMsg(t, idle){ msg.textContent = t; msg.className = "msg" + (idle ? " idle" : ""); }
-  function paint(){
-    for (var i=0;i<4;i++) dots[i].className = "dot" + (i < pin.length ? " on" : "");
-  }
-  function b64(buf){
-    var b = new Uint8Array(buf), s = "";
-    for (var i=0;i<b.length;i++) s += String.fromCharCode(b[i]);
-    return btoa(s);
-  }
-  function unb64(str){
-    var s = atob(str), b = new Uint8Array(s.length);
-    for (var i=0;i<s.length;i++) b[i] = s.charCodeAt(i);
-    return b;
-  }
-
-  function loadPayload(){
-    if (payload) return Promise.resolve(payload);
-    return fetch("payload.bin", {cache:"no-store"}).then(function(res){
-      if (!res.ok) throw new Error("payload HTTP " + res.status);
-      return res.arrayBuffer();
-    }).then(function(buf){
-      var magic = new TextDecoder().decode(new Uint8Array(buf, 0, 8));
-      if (magic !== "CUBEDB01") throw new Error("payload 형식 오류");
-      var dv  = new DataView(buf);
-      var iter= dv.getUint32(8, false);
-      payload = {
-        iter: iter,
-        salt: new Uint8Array(buf.slice(12, 28)),
-        iv:   new Uint8Array(buf.slice(28, 40)),
-        ct:   new Uint8Array(buf.slice(40))
-      };
-      return payload;
-    });
-  }
-
-  function deriveKey(pw, salt, iter){
-    var enc = new TextEncoder();
-    return crypto.subtle.importKey("raw", enc.encode(pw), "PBKDF2", false, ["deriveKey"])
-      .then(function(base){
-        return crypto.subtle.deriveKey(
-          {name:"PBKDF2", salt:salt, iterations:iter, hash:"SHA-256"},
-          base, {name:"AES-GCM", length:256}, true, ["decrypt"]
-        );
-      });
-  }
-
-  function decryptWith(key){
-    return crypto.subtle.decrypt({name:"AES-GCM", iv:payload.iv}, key, payload.ct)
-      .then(function(plain){ return new TextDecoder("utf-8").decode(plain); });
-  }
-
-  function show(html){
-    document.body.classList.remove("checking");
-    card.style.display = "none";
-    stage.className = "on";
-    stage.setAttribute("aria-hidden","false");
-    frame.srcdoc = html;
-    lockBtn.className = "on";
-    document.title = "CUBE QUANT — 통합 대시보드";
-  }
-
-  function lock(){
-    document.body.classList.remove("checking");
-    try { sessionStorage.removeItem(SS_KEY); } catch(e){}
-    pin = ""; paint(); setMsg("잠금 해제 후 본문이 복호화됩니다", true);
-    frame.removeAttribute("srcdoc");
-    stage.className = ""; stage.setAttribute("aria-hidden","true");
-    lockBtn.className = "";
-    card.style.display = "";
-    document.title = "CUBE QUANT — 잠금";
-  }
-
-  function tryStored(){
-    var raw = null;
-    try { raw = sessionStorage.getItem(SS_KEY); } catch(e){ return false; }
-    if (!raw) return false;
-    document.body.classList.add("checking");
-    loadPayload().then(function(){
-      return crypto.subtle.importKey("raw", unb64(raw), {name:"AES-GCM"}, false, ["decrypt"]);
-    }).then(decryptWith).then(show).catch(function(){
-      document.body.classList.remove("checking");
-      try { sessionStorage.removeItem(SS_KEY); } catch(e){}
-    });
-    return true;
-  }
-
-  function submit(){
-    if (busy || pin.length !== 4) return;
-    busy = true;
-    var goBtn = document.querySelector(".key.go");
-    setMsg("복호화 중…", true);
-    loadPayload()
-      .then(function(p){ return deriveKey(pin, p.salt, p.iter); })
-      .then(function(key){
-        return decryptWith(key).then(function(html){
-          try {
-            return crypto.subtle.exportKey("raw", key).then(function(raw){
-              try { sessionStorage.setItem(SS_KEY, b64(raw)); } catch(e){}
-              return html;
-            });
-          } catch(e){ return html; }
-        });
-      })
-      .then(function(html){
-        busy = false; pin = ""; paint();
-        setMsg("잠금 해제 후 본문이 복호화됩니다", true);
-        show(html);
-      })
-      .catch(function(err){
-        busy = false;
-        pin = ""; paint();
-        var nope = (err && (err.name === "OperationError" || err.name === "DataError"));
-        setMsg(nope ? "비밀번호가 맞지 않습니다" : ("열 수 없습니다 — " + (err && err.message ? err.message : err)));
-        card.animate ? card.animate(
-          [{transform:"translateX(0)"},{transform:"translateX(-7px)"},{transform:"translateX(7px)"},{transform:"translateX(0)"}],
-          {duration:240, easing:"ease-in-out"}
-        ) : null;
-      });
-  }
-
-  function press(k){
-    if (busy) return;
-    if (pin.length >= 4) return;
-    pin += k; paint();
-    if (pin.length === 4) { setMsg("확인 중…", true); setTimeout(submit, 60); }
-  }
-
-  document.getElementById("pad").addEventListener("click", function(ev){
-    var b = ev.target.closest("button"); if (!b) return;
-    if (b.dataset.act === "del") { pin = pin.slice(0,-1); paint(); setMsg("잠금 해제 후 본문이 복호화됩니다", true); }
-    else if (b.dataset.act === "clear") { pin = ""; paint(); setMsg("잠금 해제 후 본문이 복호화됩니다", true); }
-    else if (b.dataset.k) press(b.dataset.k);
-  });
-
-  document.addEventListener("keydown", function(ev){
-    if (stage.className === "on") return;
-    if (ev.key >= "0" && ev.key <= "9") { press(ev.key); }
-    else if (ev.key === "Backspace") { pin = pin.slice(0,-1); paint(); }
-    else if (ev.key === "Escape") { pin = ""; paint(); }
-    else if (ev.key === "Enter") { submit(); }
-  });
-
-  lockBtn.addEventListener("click", lock);
-
-  document.addEventListener("visibilitychange", function(){
-    if (document.visibilityState === "hidden" && stage.className === "on") {
-      // 백그라운드 전환 시 키를 세션 저장소에만 두고 화면은 유지 (브라우저 종료 시 자동 소멸)
-    }
-  });
-
-  if (!tryStored()) { paint(); }
-})();
-</script>
-</body>
-</html>
+*{box-sizing:border-box}body{margin:0;background:#0a1220;color:#ebf1f8;font:16px/1.55 system-ui,sans-serif}main{max-width:980px;margin:auto;padding:24px 18px 64px}header,form,nav,.line{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{justify-content:space-between;border-bottom:1px solid #344459}h1{font-size:1.55rem}h2{font-size:1.18rem;margin:26px 0 10px}h3{margin:0;font-size:1rem}small,.muted{color:#b2c0d0}button,input{font:inherit;padding:9px 14px;border:1px solid #52657b;border-radius:8px}button{background:#183147;color:#edf5fb;cursor:pointer}button[aria-selected=true],form button{background:#a7e3d5;color:#0c2731}input{width:8em}article{padding:14px 16px;background:#132135;border:1px solid #29394e;border-radius:10px;margin:8px 0}p{margin:5px 0}.value{font-size:1.35rem;font-variant-numeric:tabular-nums}.line{justify-content:space-between}nav{gap:6px;margin:18px 0}#message{min-height:1.5em;color:#edc888}[hidden]{display:none!important}label{display:block}a{color:#a7e3d5}
+</style></head><body><main>
+<header><h1>CUBE 운용 현황</h1><button hidden id="logout">잠그기</button></header>
+<section id="lock"><h2>대시보드 잠금 해제</h2><form id="form"><label for="pin">비밀번호</label>
+<input id="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required autocomplete="current-password"><button>열기</button></form></section>
+<p id="message" role="status" aria-live="polite"></p><section id="live" hidden><nav aria-label="화면 선택"></nav><div id="view"></div></section>
+</main><script>
+'use strict';
+const $=id=>document.getElementById(id), tabs=['실계좌','위원회','직원 보고'];
+let base='', token='', data=null, tab=0, activeRequest=0;
+function el(tag,text,cls){const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n}
+function usd(n){return n==null?'—':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n)}
+function render(){
+ const v=$('view');v.replaceChildren();const nav=document.querySelector('nav');nav.replaceChildren();
+ tabs.forEach((t,i)=>{const b=el('button',t);b.setAttribute('aria-selected',String(i===tab));b.onclick=()=>{tab=i;render()};nav.append(b)});
+ const heading=t=>v.append(el('h2',t)), stamp=t=>v.append(el('small',t||'자료 시각 미확인'));
+ function card(title,line,detail){const a=el('article');a.append(el('h3',title),el('p',line),el('small',detail));v.append(a)}
+ if(tab===0){const a=data.account;heading('계좌 평가액');v.append(el('p',usd(a.current_total_equity_usd),'value'));stamp('잔고 동기화 '+(a.last_synced||'—')+' · '+(a.api_status||'—'));v.append(el('p','현금 '+usd(a.cash_buffer_usd)));heading('보유 종목');
+ for(const p of data.positions)card(p.ticker+' · '+p.qty+'주','평가가 '+usd(p.market_price)+' / 매입가 '+usd(p.avg_price),'평가손익 '+usd(p.unrealized_usd)+' · 시세 '+(p.price_as_of||'—'));if(!data.positions.length)v.append(el('p','보유 종목 없음'))}
+ if(tab===1){heading('보유·매도 의결');stamp((data.committee_at||'—')+' KST · '+(data.phase||'—'));for(const r of data.holdings)card(r.ticker+' · '+(r.decision==='EXIT'?'매도':'보유'),'매도 '+r.yes_exit+'표 / 보유 '+r.no_exit+'표',r.summary_ko);heading('진입 의결');for(const r of data.entries)card(r.ticker,r.decision==='APPROVED_FOR_ENTRY'?'진입 승인':'진입 보류','찬성 '+r.yes_count+'표 / 반대 '+r.no_count+'표')}
+ if(tab===2){heading('직원별 업무 보고');stamp(data.report_at);for(const a of data.agents)card([a.person,a.duty].filter(Boolean).join(' · '),a.summary||'등록된 요약 없음',[a.last_run,a.status].filter(Boolean).join(' · '))}
+}
+function lock(){++activeRequest;token='';data=null;$('view').replaceChildren();$('live').hidden=true;$('logout').hidden=true;$('lock').hidden=false;$('pin').value='';$('message').textContent=''}
+async function endpoint(){
+ const r=await fetch('./endpoint.json',{cache:'no-store',signal:AbortSignal.timeout(10000)});
+ if(r.status===404)throw Error('자동매매 PC의 휴대폰 연결 주소가 아직 등록되지 않았습니다.');
+ if(!r.ok)throw Error('휴대폰 연결 설정을 불러오지 못했습니다.');
+ const u=new URL((await r.json()).endpoint);
+ if(u.protocol!=='https:'||u.pathname!=='/'||u.username||u.password)throw Error('휴대폰 연결 주소 설정을 확인해 주세요.');
+ return u.origin
+}
+async function checkSetup(){
+ const form=$('form');form.hidden=true;$('message').textContent='휴대폰 연결 설정 확인 중…';
+ try{base=await endpoint();form.hidden=false;$('message').textContent=''}
+ catch(err){$('message').textContent=err.message+' ';const retry=el('button','다시 확인');retry.onclick=checkSetup;$('message').append(retry)}
+}
+async function refresh(){
+ if(!token)return;const seq=++activeRequest;
+ try{const r=await fetch(base+'/api/v1/status',{cache:'no-store',headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(12000)});
+ if(seq!==activeRequest)return;if(r.status===401){lock();$('message').textContent='세션이 만료되었습니다. 다시 로그인해 주세요.';return}
+ if(!r.ok)throw Error();const payload=await r.json();if(seq!==activeRequest)return;data=payload;render();$('message').textContent='조회 '+new Date().toLocaleTimeString('ko-KR');}
+ catch{if(seq===activeRequest)$('message').textContent='PC 연결 끊김 · 마지막으로 받은 자료를 표시합니다.'}
+}
+$('form').onsubmit=async e=>{e.preventDefault();$('message').textContent='연결 중…';const button=e.target.querySelector('button');button.disabled=true;
+ try{base=await endpoint();const r=await fetch(base+'/api/v1/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:$('pin').value}),signal:AbortSignal.timeout(12000)});
+ if(!r.ok)throw Error(r.status===401?'비밀번호가 일치하지 않습니다.':r.status===429?'입력 횟수를 초과했습니다. 15분 후 다시 시도해 주세요.':'PC에 연결할 수 없습니다.');
+ token=(await r.json()).token;$('pin').value='';$('lock').hidden=true;$('live').hidden=false;$('logout').hidden=false;await refresh()}catch(err){$('message').textContent=err.message==='Failed to fetch'?'PC에 연결할 수 없습니다.':err.message}finally{button.disabled=false}};
+$('logout').onclick=lock;checkSetup();setInterval(()=>{if(!document.hidden)refresh()},30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
+</script></body></html>
