@@ -93,8 +93,33 @@ function feed(){
  return [s,t];
 }
 function dayDetail(d){
+ const reportButton=button('손익 분석 보고서',()=>showUsReport(d));
  const trades=d.wins+d.losses+d.flat;
- dialog(d.date+' · 미국 거래일',fields([['실현손익',money(d.profit)],['승률',pct(rate(d.wins,d.losses,d.flat))],['결과',trades+'전 '+d.wins+'승 '+d.losses+'패 '+d.flat+'무'],['손익 미확정',d.unknown+'건'],['매수 / 매도',money(d.buy)+' / '+money(d.sell)]]),table(['종목','구분','수량','체결가'],d.fills.map(f=>[f.ticker,f.side==='BUY'?'매수':'매도',f.qty,money(f.price)])));
+ dialog(d.date+' · 미국 거래일',fields([['실현손익',money(d.profit)],['승률',pct(rate(d.wins,d.losses,d.flat))],['결과',trades+'전 '+d.wins+'승 '+d.losses+'패 '+d.flat+'무'],['손익 미확정',d.unknown+'건'],['매수 / 매도',money(d.buy)+' / '+money(d.sell)]]),table(['종목','구분','수량','체결가'],d.fills.map(f=>[f.ticker,f.side==='BUY'?'매수':'매도',f.qty,money(f.price)])),...(d.open?[reportButton]:[]));
+}
+async function showUsReport(d){
+ const back=()=>button('거래일 상세로 돌아가기',()=>dayDetail(d));
+ const title=d.date+' · 미국장 손익 분석',id=dialog(title,E('p','보고서를 불러오는 중입니다.'),back());
+ try{
+  const r=await api('/us/reports/'+d.date);
+  if(id!==dialogId)return;
+  const body=E('div'),sells=r.trades.filter(t=>t.side==='SELL'),known=sells.filter(t=>Number.isFinite(t.profit));
+  body.append(stats([['FIFO 실현손익 · 비용 전',money(r.realized)],['체결',r.trades.length+'건'],['손익 확인 청산',known.length+' / '+sells.length+'건']]));
+  if(!r.trades.length)body.append(E('p','확인된 체결이 없는 거래일입니다.'));
+  if(known.length)body.append(E('h3','손익 기여도'),table(['종목','매입 평단','매도 체결가','수익률','손익'],[...known].sort((a,b)=>a.profit-b.profit).map(t=>[t.symbol,money(t.entry),money(t.price),pct(t.pct),money(t.profit)])));
+  for(const t of r.trades){
+   body.append(E('h3',t.symbol+' · '+(t.side==='BUY'?'매수':'매도')+' '+num(t.qty)+'주 · '+money(t.price)),E('p',t.reason),
+    E('small',t.match+' · 주문 '+(t.order_time||'시각 미확인')+' · 체결 기록 '+(t.time||'시각 미확인')+' (미 동부)','stamp'));
+   for(const lot of t.entry_lots||[])body.append(E('p','FIFO 매수 근거 · '+lot.day+' · '+num(lot.qty)+'주 × '+money(lot.price)+' · '+lot.reason));
+   for(const line of t.observations)body.append(E('p',line));
+   if(!t.observations.some(x=>x.includes('직전 30분')))body.append(E('p','직전 분봉 자료가 부족해 더 유리한 가격에 거래할 수 있었는지 평가를 보류합니다.','muted'));
+   if(!t.news.length)body.append(E('small','대조 가능한 당시 종목·거시 뉴스 기록 없음','stamp'));
+   for(const n of t.news){const a=E('a',n.category+' · '+n.at+' ET · '+n.source+' · '+n.title,'item research');if(n.url.startsWith('https://')){a.href=n.url;a.target='_blank';a.rel='noopener noreferrer';body.append(a)}}
+  }
+  body.append(E('h3','누적 거래에서 검증 중인 진입 조건'),E('p','같은 반대 근거가 있던 당일 왕복 거래를 날짜순 두 구간으로 나눕니다. 6거래일 이상, 구간별 5건 이상이고 양쪽 모두 손실이면 다음 거래일부터 연구 담당 위원의 재표결에 반영합니다.','stamp'));
+  for(const v of Object.values(r.learning))body.append(row(v.label,v.n+'건 · '+money(v.net)+' · '+(v.checked?'재표결 반영':'검증 대기')));
+  dialog(title,body,back());
+ }catch(e){if(id===dialogId)dialog(title,E('p',String(e.message).includes('404')?'이 거래일은 아직 보고서가 없습니다. 미국 정규장 마감 후 생성됩니다.':'보고서를 불러오지 못했습니다. 연결 상태를 확인하고 다시 시도해 주세요.'),back())}
 }
 function pnl(){
  const p=period(),a=data.account,ds=data.days,head=panel('12월 1일부터의 손익');
@@ -125,7 +150,7 @@ function render(){
 }
 function lock(){market='US';krTab=0;krSnapshot=null;krLogs=[];krMore=false;++krSeq;domesticView.replaceChildren();selectMarket();++cycle;token='';data=null;tab=0;logRows=[];more=false;selected='';$('detail').close();for(const id of ['view','overview','timeline','tabs','sessionDay','detailBody'])$(id).replaceChildren();$('live').hidden=true;$('logout').hidden=true;$('lock').hidden=false;$('pin').value='';$('message').textContent=''}
 async function endpoint(){const r=await fetch('./endpoint.json',{cache:'no-store',signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('휴대폰 연결 주소가 아직 등록되지 않았습니다.');const u=new URL((await r.json()).endpoint);if(u.protocol!=='https:'||u.pathname!=='/'||u.username||u.password)throw Error('연결 설정을 확인해 주세요.');return u.origin}
-async function api(path){const session=token;const r=await fetch(base+'/api/v1'+path,{headers:{Authorization:'Bearer '+session},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(12000)});if(r.status===401&&session===token){lock();$('message').textContent='세션이 만료되었습니다. 다시 로그인해 주세요.'}if(!r.ok)throw Error('조회 실패');return r.json()}
+async function api(path){const session=token;const r=await fetch(base+'/api/v1'+path,{headers:{Authorization:'Bearer '+session},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(12000)});if(r.status===401&&session===token){lock();$('message').textContent='세션이 만료되었습니다. 다시 로그인해 주세요.'}if(!r.ok)throw Error('조회 실패 '+r.status);return r.json()}
 async function refresh(){if(!token)return;const seq=++cycle;try{if(market==='KR'){const [domestic,common]=await Promise.all([api('/domestic'),api('/status')]);if(seq!==cycle)return;data=common;krSnapshot=domestic;showDomestic(domestic);if(krTab===4)krLoadLogs(false);$('message').textContent='최근 조회 '+new Date().toLocaleTimeString('ko-KR');return}const fresh=await api('/status');if(seq!==cycle)return;data=fresh;overview();render();$('message').textContent='최근 조회 '+new Date().toLocaleTimeString('ko-KR');if(tab===4)fetchLogs()}catch{if(seq===cycle)$('message').textContent='PC 응답 지연 · 표시된 자료의 기준 시각을 확인해 주세요.'}}
 async function setup(){try{base=await endpoint();$('form').hidden=false;$('message').textContent=''}catch(e){$('message').replaceChildren(E('span',e.message+' '),button('다시 확인',setup))}}
 $('form').onsubmit=async e=>{e.preventDefault();const b=e.target.querySelector('button');b.disabled=true;try{base=await endpoint();const r=await fetch(base+'/api/v1/login',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:$('pin').value}),signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error(r.status===401?'비밀번호가 일치하지 않습니다.':r.status===429?'15분 뒤 다시 시도해 주세요.':'PC에 연결할 수 없습니다.');token=(await r.json()).token;$('pin').value='';$('lock').hidden=true;$('live').hidden=false;$('logout').hidden=false;await refresh()}catch(err){$('message').textContent=err.message}finally{b.disabled=false}};
