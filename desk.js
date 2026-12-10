@@ -372,7 +372,10 @@ function showGold(g){
  summary.append(stats([['가용 원화',num(g.cash)+'원'],['보유 한도 계산용 노출액',num(g.exposure)+'원'],['자료 기준',g.at]],'kpis'));
  signals.append(table(['시장 지표','변동·비율','자료 기준','출처'],(g.factors||[]).map(f=>[f.name,f.value==null?'미확인':pct(f.value),f.date||'—',f.source])),E('p',g.macro_ok?'교차시장 신규 진입 조건 통과':'교차시장 신규 진입 조건 대기','stamp'));
  for(const r of g.rows||[])book.append(textButton(r.code==='M04020000'?'금 99.99K':'미니금',num(r.price)+'원 · '+num(r.qty)+'g · '+r.status,voteCount(r),()=>showBallot(r.code,r)));
- domesticView.replaceChildren(summary,signals,book);
+ const staff=panel('금현물 업무 보고'),list=E('div',null,'scroll');
+ for(const r of g.staff||[])list.append(textButton(r.person,r.summary,r.at.slice(11,16),()=>dialog(r.role,E('p',r.summary),fields([['출처',r.source],['자료 기준',r.source_at],['업무 요청',r.assignment||'없음'],['검토 결과',r.finding||'—']]))));
+ staff.append(list,button('금현물 직원 사무실',()=>domesticView.replaceChildren(button('금현물 현황으로',()=>showGold(g)),office(data.agents))));
+ domesticView.replaceChildren(summary,signals,book,staff);
 }
 function staffChat(a){
  const m=market,chat=E('div',null,'staff-chat'),input=E('textarea'),out=E('div',null,'chat-history');
