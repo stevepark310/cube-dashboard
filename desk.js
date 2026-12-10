@@ -72,12 +72,12 @@ function committee(){
  const body=E('div');body.append(E('p',r.summary_ko));for(const x of r.votes)body.append(add(E('article'),row(x.person,[x.initial,x.vote].map(v=>({YES:'찬성',NO:'반대',EXIT:'매도',HOLD:'보유'})[v]||v||'—').join(' → ')),E('p',x.reason),E('small',x.response||'','muted'),E('small',x.report?' · 10분 보고 '+x.report:'','stamp')));dialog(r.ticker+' · 위원별 의결',body)})}
  const held=panel('보유 종목 의결'),entry=panel('매수 후보 의결');held.append(...h.map(r=>ballot(r,true)));entry.append(add(E('div',null,'scroll'),...e.map(r=>ballot(r,false))),E('p',data.committee_at+' KST','stamp'));
  const staff=panel('직원별 담당 업무');staff.append(add(E('div',null,'people'),...data.agents.map(a=>add(button(null,()=>dialog(a.person+' · '+a.title,E('p',a.specialty),E('p',a.duty),E('p',a.description),E('p',a.summary),E('small',a.last_run,'muted')),'tile'),E('strong',a.person+' · '+a.title),E('p',a.specialty,'muted')))));
- return [head,held,entry,staff];
+ head.append(button('최근 12회 표결 기록',()=>pastBallots('US')));return [head,held,entry,staff];
 }
 function feed(){
  const s=panel('10분 업무 보고'),list=E('div',null,'scroll');list.dataset.scroll='feed';
  function drawPost(p){const line=p.summary||(p.content||'').split('\n')[0];return textButton(p.agent_person,line,p.timestamp,()=>{
- const body=E('div');body.append(E('p',p.content),E('h3','다음 업무'),E('p',p.action_required||'기록 없음'));
+ const body=E('div');body.append(E('small','출처 · CUBE 미국장 10분 업무보고 · '+p.timestamp,'stamp'),E('p',p.content),E('h3','다음 업무'),E('p',p.action_required||'기록 없음'));
  for(const m of p.metrics||[])body.append(row(m.label,m.value));
  const sources=p.improvement?.market_sources||[],ratings=p.improvement?.consensus||[];
  function sourceLink(label,url){if(!url?.startsWith('https://'))return;const link=E('a',label,'item research');link.href=url;link.target='_blank';link.rel='noopener noreferrer';body.append(link)}
@@ -180,7 +180,7 @@ const marketButtons=['US','KR','GOLD'].map((value,i)=>button(['해외주식','�
  selectMarket();
  refresh();
 }));
-marketBar.append(...marketButtons);
+marketBar.classList.add('market-switch');marketBar.append(...marketButtons);
 $('live').prepend(marketBar);
 $('live').append(domesticView);
 function selectMarket(){
@@ -237,7 +237,7 @@ function showDomestic(d){
  }
  trades.append(E('small',today.length?'표식은 PC가 누적 체결량 증가를 확인한 시각입니다.':'오늘 확인된 체결 없음','stamp'));
  const reports=panel('국내 업무 피드'),stream=E('div',null,'scroll');
- for(const r of d.staff||[])stream.append(textButton(r.person+' · '+r.role,r.summary,r.at.slice(11,16),()=>dialog(r.person+' · 국내 업무 보고',E('p',r.summary),fields([['보고 시각',r.at],['출처',r.source],['자료 기준',r.source_at],['현재 업무 요청',r.assignment||'없음']]))));
+ for(const r of d.staff||[])stream.append(textButton(r.person+' · '+r.role,r.summary,r.at.slice(11,16),()=>dialog(r.person+' · 국내 업무 보고',E('p',r.summary),fields([['보고 시각',r.at],['출처',r.source],['자료 기준',r.source_at],['현재 업무 요청',r.assignment||'없음'],['요청 검토 결과',r.finding||'—']]))));
  if(!d.staff?.length)for(const r of d.feed||[])stream.append(row(r.at.slice(11,16),r.text));
  if(!stream.childElementCount)stream.append(E('p','국내 업무 기록 대기'));reports.append(stream);
  const chart=panel('일별 실현손익 · 원화'),bars=E('div',null,'chart');
@@ -253,6 +253,7 @@ function showDomestic(d){
  const lg=panel('국내 운영 로그'),ll=E('div',null,'scroll');for(const l of krLogs)ll.append(add(E('article',null,'item'),E('small',l.at+' · '+l.job),E('p',l.message)));lg.append(ll);
  if(!krLogs.length)lg.append(E('p','표시할 국내 로그 없음'));if(krMore)lg.append(button('이전 로그 더 보기',()=>krLoadLogs(true)));
  const staff=data?.agents?committee()[3]:null;
+ decisions.append(button('최근 12회 표결 기록',()=>pastBallots('KR')));
  const entries=d.board.filter(r=>r.side==='BUY'),passed=entries.filter(r=>r.decision==='APPROVED_FOR_ENTRY').length;
  decisions.insertBefore(stats([['후보',entries.length],['가결',passed],['부결',entries.length-passed],['보유 심의',d.board.length-entries.length]]),decisions.children[1]||null);
  const macro=krTab===0&&data?positions()[1]:null;if(macro)macro.querySelector('h2').textContent='글로벌 공통 · CUBE-M8 선행지표';
@@ -388,4 +389,17 @@ function staffChat(a){
  }
  chat.append(out,input,add(E('div',null,'chat-actions'),ask,assign));
  dialog(a.person+' · '+a.title,E('p',a.duty||a.specialty),chat);
+}
+
+async function pastBallots(which){
+ const box=E('div'),id=dialog('최근 12회 표결 기록',box);box.textContent='기록 조회 중…';
+ try{
+  const history=await api('/ballots/'+which);if(id!==dialogId)return;box.replaceChildren();
+  for(const cycle of history){
+   const details=E('details');details.append(E('summary',cycle.at+' · '+cycle.rows.length+'건'));
+   for(const r of cycle.rows)details.append(textButton(r.name,r.decision,voteCount(r),()=>showBallot(r.name,r)));
+   box.append(details);
+  }
+  if(!history.length)box.textContent='기록 보관 시작 후 첫 회차를 기다리고 있습니다.';
+ }catch{box.textContent='표결 기록 조회가 지연되고 있습니다.'}
 }
