@@ -387,7 +387,7 @@ function staffChat(a){
   const reply=E('p','확인 중…');out.append(E('strong',text),reply);
   try{
    const r=await fetch(base+'/api/v1/staff',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({market:m,agent:a.agent_id,mode,text}),signal:AbortSignal.timeout(90000),redirect:'error'});
-   if(!r.ok)throw Error();const x=await r.json();reply.textContent=[x.engine,x.answer,...(x.sources||[])].filter(Boolean).join('\n');input.value='';
+   if(!r.ok)throw Error();const x=await r.json();reply.textContent=x.answer;if(x.sources?.length){const refs=E('details');refs.append(E('summary','참고한 업무 자료'),...x.sources.map(source=>E('p',source)));out.append(refs)}input.value='';
   }catch{reply.textContent='직원 응답을 가져오지 못했습니다.'}finally{ask.disabled=assign.disabled=false}
  }
  chat.append(out,input,add(E('div',null,'chat-actions'),ask,assign));
