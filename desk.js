@@ -151,7 +151,26 @@ function render(){
 function lock(){market='US';krTab=0;krSnapshot=null;krLogs=[];krMore=false;++krSeq;domesticView.replaceChildren();selectMarket();++cycle;token='';data=null;tab=0;logRows=[];more=false;selected='';$('detail').close();for(const id of ['view','overview','timeline','tabs','sessionDay','detailBody'])$(id).replaceChildren();$('live').hidden=true;$('logout').hidden=true;$('lock').hidden=false;$('pin').value='';$('message').textContent=''}
 async function endpoint(){const r=await fetch('./endpoint.json',{cache:'no-store',signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('휴대폰 연결 주소가 아직 등록되지 않았습니다.');const u=new URL((await r.json()).endpoint);if(u.protocol!=='https:'||u.pathname!=='/'||u.username||u.password)throw Error('연결 설정을 확인해 주세요.');return u.origin}
 async function api(path){const session=token;const r=await fetch(base+'/api/v1'+path,{headers:{Authorization:'Bearer '+session},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(12000)});if(r.status===401&&session===token){lock();$('message').textContent='세션이 만료되었습니다. 다시 로그인해 주세요.'}if(!r.ok)throw Error('조회 실패 '+r.status);return r.json()}
-async function refresh(){if(!token)return;const seq=++cycle;try{if(market==='GOLD'){const fresh=await api('/status');if(seq!==cycle)return;data=fresh;showGold(fresh.gold);return}if(market==='KR'){const [domestic,common]=await Promise.all([api('/domestic'),api('/status')]);if(seq!==cycle)return;data=common;krSnapshot=domestic;showDomestic(domestic);if(krTab===4)krLoadLogs(false);$('message').textContent='최근 조회 '+new Date().toLocaleTimeString('ko-KR');return}const fresh=await api('/status');if(seq!==cycle)return;data=fresh;overview();render();$('message').textContent='최근 조회 '+new Date().toLocaleTimeString('ko-KR');if(tab===4)fetchLogs()}catch{if(seq===cycle)$('message').textContent='PC 응답 지연 · 표시된 자료의 기준 시각을 확인해 주세요.'}}
+async function refresh(){
+ if(!token)return;
+ const seq=++cycle;
+ try{
+   const [fresh,domestic]=await Promise.all([api('/status'),market==='KR'?api('/domestic'):null]);
+   if(seq!==cycle)return;
+   data=fresh;
+   if(market==='KR'){
+     krSnapshot=domestic;showDomestic(domestic);if(krTab===4)krLoadLogs(false);
+   }else if(market==='GOLD'){
+     showGold(fresh.gold);
+   }else{
+     overview();render();if(tab===4)fetchLogs();
+   }
+   paintMarketDesk(fresh,domestic);
+   $('message').textContent='서버 응답 '+new Date().toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul'})+' KST';
+ }catch{
+   if(seq===cycle)$('message').textContent='PC 응답 지연 · 표시된 자료의 기준 시각을 확인해 주세요.';
+ }
+}
 async function setup(){try{base=await endpoint();$('form').hidden=false;$('message').textContent=''}catch(e){$('message').replaceChildren(E('span',e.message+' '),button('다시 확인',setup))}}
 $('form').onsubmit=async e=>{e.preventDefault();const b=e.target.querySelector('button');b.disabled=true;try{base=await endpoint();const r=await fetch(base+'/api/v1/login',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:$('pin').value}),signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error(r.status===401?'비밀번호가 일치하지 않습니다.':r.status===429?'15분 뒤 다시 시도해 주세요.':'PC에 연결할 수 없습니다.');token=(await r.json()).token;$('pin').value='';$('lock').hidden=true;$('live').hidden=false;$('logout').hidden=false;await refresh()}catch(err){$('message').textContent=err.message}finally{b.disabled=false}};
 $('logout').onclick=lock;setup();setInterval(()=>{if(token&&!document.hidden)refresh()},30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
@@ -173,6 +192,62 @@ $('registerPush').onclick=async()=>{
 $('removePush').onclick=async()=>{try{const r=await navigator.serviceWorker.getRegistration('./');const s=await r?.pushManager.getSubscription();if(s)await s.unsubscribe();$('pushStatus').textContent='이 기기의 알림 연결이 해제되었습니다.'}catch{$('pushStatus').textContent='휴대폰 설정에서 알림 권한을 확인해 주세요.'}};
 let market='US',krTab=0,krSnapshot=null,krDay='',krLogs=[],krMore=false,krSeq=0;
 const marketBar=panel('시장 선택'), domesticView=E('section');
+const marketDesk=E('section',null,'market-desk');
+marketDesk.setAttribute('aria-label','시장 상황과 뉴스');
+const kstClock=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false});
+function deskTime(stamp){
+ if(!stamp)return '미수신';
+ let iso=String(stamp).replace(' ','T');
+ if(/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?$/.test(iso))iso+='+09:00';
+ const value=new Date(iso);
+ return Number.isFinite(value.getTime())?kstClock.format(value)+' KST':'미수신';
+}
+function paintMarketDesk(snapshot,domestic){
+ const wire=snapshot.market_wire||{},gold=snapshot.gold;
+ const records=market==='US'?[...(snapshot.entries||[]),...(snapshot.holdings||[])]:
+   market==='KR'?domestic?.board:gold?.rows;
+ const age=market==='US'?snapshot.committee_at:market==='KR'?domestic?.at:gold?.at;
+ const marketName={US:'미국 주식',KR:'국내 주식',GOLD:'금현물'}[market];
+ const phases={PRE_MARKET:'프리장',REGULAR:'정규장',AFTER_HOURS:'애프터장',POST_MARKET:'애프터장',CLOSED:'장외'};
+ const phase=market==='KR'?domestic?.session:market==='US'?phases[snapshot.phase]||snapshot.phase:null;
+ const overview=E('article',null,'desk-brief');
+ const title=add(E('div',null,'desk-line'),E('h2',marketName+' 운용 현황'));
+ if(phase)title.append(E('span',phase,'desk-phase'));
+ const facts=E('dl',null,'desk-facts');
+ facts.append($('market-fields').content.cloneNode(true));
+ const symbols=new Set((records||[]).filter(r=>r.decision).map(r=>r.ticker||r.code).filter(Boolean));
+ for(const node of facts.querySelectorAll('[data-field]')){
+   node.textContent={review:deskTime(age),wire:deskTime(wire.checked_at),agenda:records?symbols.size+'종목':'미수신'}[node.dataset.field];
+ }
+ overview.append(title,facts);
+ const news=E('article',null,'desk-wire'),newsList=E('div',null,'news-items');
+ const previous=marketDesk.querySelector('details');
+ const details=E('details',null,'wire-health');
+ details.open=previous?.open===true;
+ details.append(E('summary','출처별 수집 상태'));
+ const sources=Object.entries(wire.sources||{});
+ for(const [name,source] of sources){
+   const status=String(source.status||'미수신');
+   const normal=['ok','success','fresh','healthy'].includes(status.toLowerCase());
+   const txt=normal?'정상':({error:'오류',unavailable:'사용 불가',empty:'기사 없음',stale:'지연',disabled:'중지'})[status.toLowerCase()]||status;
+   const line=add(E('div',null,'source-row'),E('strong',name),E('span',txt,normal?'source-ok':'source-warn'),E('small',deskTime(source.checked_at)));
+   details.append(line);
+ }
+ if(!sources.length)details.append(E('p','수집기 상태 수신 대기','muted'));
+ const headlines=(wire.markets?.[market]||[]).slice(0,12);
+ const oldScroll=marketDesk.querySelector('.news-items')?.scrollTop||0;
+ for(const item of headlines){
+   const article=E('article',null,'wire-row');
+   const label=E('strong',item.title);
+   let link=null;
+   try{const u=new URL(item.link);if(u.protocol==='https:'&&!u.username&&!u.password){link=E('a');link.href=u.href;link.target='_blank';link.rel='noopener noreferrer'}}catch{}
+   article.append(link?add(link,label):label,E('small',(item.source||'출처 미확인')+' · '+deskTime(item.published)));
+   newsList.append(article);
+ }
+ if(!headlines.length)newsList.append(E('p',wire.checked_at?'최근 수집된 관련 기사가 없습니다.':'첫 뉴스 수집을 기다리고 있습니다.','muted'));
+ news.append(add(E('div',null,'desk-line'),E('h2','시장 뉴스'),E('span','발행 시각순','muted')),newsList,details);
+ marketDesk.replaceChildren(overview,news);newsList.scrollTop=oldScroll;
+}
 const overseasNodes=Array.from($('live').children);
 const marketButtons=['US','KR','GOLD'].map((value,i)=>button(['해외주식','국내주식','금현물'][i],()=>{
  market=value;
@@ -184,6 +259,7 @@ marketBar.classList.add('market-switch');marketBar.append(...marketButtons);
 $('live').prepend(marketBar);
 $('live').append(domesticView);
 function selectMarket(){
+ marketDesk.replaceChildren();
  const domestic=market!=='US';
  for(const node of overseasNodes)node.hidden=domestic;
  domesticView.hidden=!domestic;
@@ -191,87 +267,10 @@ function selectMarket(){
  if(domestic)domesticView.replaceChildren(E('p','시장 자료 조회 중…'));
 }
 selectMarket();
-/* Read-only cross-market control room over the existing mobile session. */
-const controlRoomButton=button('관제실',openControlRoom);
-controlRoomButton.setAttribute('aria-haspopup','dialog');
-marketBar.style.flexWrap='wrap';
-marketBar.append(controlRoomButton);
-function controlTime(value){
- if(typeof value!=='string')return NaN;
- const v=value.trim().replace(/ KST$/,'+09:00').replace(' ','T');
- const m=v.match(/^(\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?)(Z|[+-]\d\d:\d\d)?$/);
- return m?Date.parse(m[1]+(m[2]||'+09:00')):NaN;
-}
-function controlClock(value,limit,now){
- const t=controlTime(value);
- if(!Number.isFinite(t)||t>now+60000)return '시각 미확인';
- const time=new Date(t).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});
- return time+' KST · '+(now-t>limit*60000?'최근 '+limit+'분 내 갱신 없음':'최근 갱신');
-}
-function controlCounts(rows){
- if(!Array.isArray(rows))return null;
- const out={buy:0,sell:0,hold:0,reject:0,other:0};
- for(const r of rows){
-  switch(r?.decision){
-   case 'APPROVED_FOR_ENTRY':out.buy++;break;
-   case 'EXIT':out.sell++;break;
-   case 'HOLD':out.hold++;break;
-   case 'REJECTED':out.reject++;break;
-   default:out.other++;
-  }
- }
- return out;
-}
-function controlCard(name,rows,clocks,now){
- const box=panel(name),c=controlCounts(rows);
- if(c)box.append(stats([['매수 가결',String(c.buy)],['매도 가결',String(c.sell)],['보유 의결',String(c.hold)],['부결',String(c.reject)]]),
-  E('p',rows.length?'전체 '+rows.length+'건'+(c.other?' · 기타/미의결 '+c.other+'건':''):'기록된 의결 없음','stamp'));
- else box.append(E('p','시장 자료를 불러오지 못했습니다.','muted'));
- box.append(fields(clocks.map(([name,at,mins])=>[name,controlClock(at,mins,now)])));
- return box;
-}
-function openControlRoom(){
- if(!token)return;
- const content=E('div'),note=E('p','PC 자료를 조회하는 중…','stamp'),update=button('새로고침',loadRoom);
- const title='CUBE 관제실',id=dialog(title,E('p','의결 집계는 주문이나 체결을 뜻하지 않습니다. 장외에는 마지막 기록이 표시됩니다.','muted'),add(E('div',null,'line'),note,update),content);
- const session=token;let busy=false,timer;
- const active=()=>id===dialogId&&$('detail').open&&session===token;
- const detail=$('detail');
- const cleanup=()=>{clearInterval(timer);document.removeEventListener('visibilitychange',onVisible);detail.removeEventListener('close',cleanup)};
- function onVisible(){if(!document.hidden)loadRoom()}
- detail.addEventListener('close',cleanup,{once:true});
- document.addEventListener('visibilitychange',onVisible);
- timer=setInterval(()=>{if(!active())cleanup();else if(!document.hidden)loadRoom()},30000);
- async function loadRoom(){
-  if(busy||!active())return;
-  busy=true;update.disabled=true;
-  try{
-   const [status,domestic]=await Promise.allSettled([api('/status'),api('/domestic')]);
-   if(!active())return;
-   const now=Date.now(),s=status.value,d=domestic.value,g=s?.gold;
-   const us=Array.isArray(s?.entries)&&Array.isArray(s?.holdings)?[...s.entries,...s.holdings]:null;
-   const wire=panel('뉴스 수집 · 텔레그램'),tg=s?.telegram;
-   if(tg&&Number.isSafeInteger(tg.count)&&tg.count>=0)wire.append(E('p','최근 24시간 수집 '+tg.count+'건'));
-   else wire.append(E('p','수집 자료 없음','muted'));
-   const channels=Object.entries(tg?.channels||{}).slice(0,30);
-   if(channels.length)wire.append(table(['채널','수집 결과','마지막 확인'],channels.map(([name,v])=>[
-    name,v?.status==='OK'?'성공':v?.status==='NO_POSTS'?'게시물 없음':'확인 필요',controlClock(v?.at,15,now)
-   ])));
-   wire.append(E('p','텔레그램 수집 기준입니다. 외신 RSS 원본 피드는 이 화면에 연결되지 않았습니다.','stamp'));
-   content.replaceChildren(
-    controlCard('해외주식 · 미국',us,[['표결 기록',s?.committee_at,15]],now),
-    controlCard('국내주식 · KRX',d?.board,[['시장 자료',d?.at,3],['표결 기록',d?.review_at,12]],now),
-    controlCard('금현물 · KRX',g?.rows,[['시장 자료',g?.at,15]],now),
-    wire
-   );
-   note.textContent=(status.status==='fulfilled'&&domestic.status==='fulfilled'?'마지막 조회 ':'일부 조회 실패 · ')+new Date(now).toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul'})+' KST';
-  }finally{busy=false;update.disabled=false}
- }
- loadRoom();
-}
 function showDomestic(d){
  const won=n=>Number.isFinite(n)?num(n)+'원':'—';
  const summary=panel('국내주식 · KRX'), holdings=panel('보유 포지션'), decisions=panel('10인 위원회'),fills=panel('오늘 주문 및 체결'),profits=panel('일별 실현손익');
+ if(d.pnl_stale)profits.append(E('p','NH 일별 손익 조회 지연 · 이전 기록 표시','stamp'));
  summary.append(stats([['예수금',won(d.deposit)],['가용 원화',won(d.cash)],['보유 종목',String(new Set(d.positions.map(p=>p.iem_cd)).size)],['운영',d.live?'실주문 설정':'점검 모드']],'kpis'),
  E('p',d.session+' · 기준 '+new Date(d.at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' KST','stamp'));
  holdings.append(d.positions.length?table(['종목','수량','평단가','현재가','평가손익'],d.positions.map(p=>[p.iem_nm,num(p.itg_bnc_qty),won(p.phs_pr),won(p.now_pr),won(p.eal_pls_amt)])):E('p','국내 보유 종목 없음'));
